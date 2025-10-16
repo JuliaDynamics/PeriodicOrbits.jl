@@ -41,11 +41,14 @@ A structure that contains information about a periodic orbit.
 * `stable::Union{Bool, Missing}` - local stability of the periodic orbit.
   If the stability is unknown (not computed automatically by an algorithm),
   this is set to `missing`.
+* `floquet::Union{Array{ComplexF64}, Missing}` - Floquet exponents of the periodic orbit.
+  If the floquet exponents are not computed this is set to missing.
 """
-struct PeriodicOrbit{D, B, R<:Real, S<:Union{Bool, Missing}}
+struct PeriodicOrbit{D, B, R<:Real, S<:Union{Bool, Missing}, C<:Union{Array{ComplexF64}, Missing}}
     points::StateSpaceSet{D, B}
     T::R
     stable::S
+    floquet::C
 end
 
 """
@@ -64,16 +67,16 @@ If the stability of the PO is known, you can provide it as a keyword.
 """
 function PeriodicOrbit(
         ds::ContinuousTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Real;
-        Δt=T/default_Δt_partition, stable::Union{Bool, Missing}=missing
+        Δt=T/default_Δt_partition, stable::Union{Bool, Missing}=missing, floquet::Union{Array{ComplexF64}, Missing}=missing
     )
-    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt), T, stable)
+    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt), T, stable, floquet)
 end
 
 function PeriodicOrbit(
         ds::DiscreteTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Integer;
-        Δt = nothing, stable::Union{Bool, Missing} = missing
+        Δt = nothing, stable::Union{Bool, Missing} = missing, floquet::Union{Array{ComplexF64}, Missing}=missing
     )
-    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt=1), T, stable)
+    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt=1), T, stable, floquet)
 end
 
 """
