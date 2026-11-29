@@ -154,7 +154,7 @@ end
             jac = jacobian(ds)
         end
         po = PeriodicOrbit(ds, current_state(ds), T; Δt = 0.5)
-        @test ismissing(po.stable) && ismissing(po.floquet)
+        @test ismissing(po.stable) && ismissing(po.floquet_multipliers)
         @test postability(ds, po, jac).stable === result
     end
 end
@@ -166,19 +166,22 @@ end
 
     classified = postability(ds, raw)
     @test classified.stable === true
-    @test classified.floquet ≈ [1.0, exp(-4π)] atol=1e-7
+    @test classified.floquet_multipliers ≈ [1.0, exp(-4π)] atol=1e-7
+    @test classified.floquet_exponents ≈ [0.0, -2.0] atol=1e-7
     @test calculate_floquet_multipliers(tds, classified) === classified
 
     with_multipliers = calculate_floquet_multipliers(tds, raw)
-    @test postability(ds, with_multipliers).floquet === with_multipliers.floquet
+    @test postability(ds, with_multipliers).floquet_multipliers === with_multipliers.floquet_multipliers
 
     # Use a synthetic unstable multiplier to distinguish cache use from reintegration.
     stored = PeriodicOrbit(raw.points, raw.T, missing, [2.0, 1.0])
     reused = postability(ds, stored)
     @test reused.stable === false
-    @test reused.floquet === stored.floquet
+    @test reused.floquet_multipliers === stored.floquet_multipliers
+    @test reused.floquet_exponents === stored.floquet_exponents
 
     recomputed = postability(ds, stored, superhopfOOPjac)
     @test recomputed.stable === true
-    @test recomputed.floquet ≈ classified.floquet atol=1e-7
+    @test recomputed.floquet_multipliers ≈ classified.floquet_multipliers atol=1e-7
+    @test recomputed.floquet_exponents ≈ classified.floquet_exponents atol=1e-7
 end
