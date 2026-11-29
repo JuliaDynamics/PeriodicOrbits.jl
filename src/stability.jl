@@ -14,9 +14,10 @@ of `po.T`-th iterate of the dynamical system `ds` at the point `po.points[1]`. I
 maximum absolute value of the eigenvalues is less than `1`, the periodic orbit is marked
 as stable.
 
-For continuous-time systems, the stability check uses the two largest Floquet
-multiplier magnitudes. The orbit is marked stable when their sum is less than `2`.
-For an autonomous orbit, this accounts for the unit multiplier along the orbit.
+For continuous-time systems, the stability classification applies to periodic
+orbits of autonomous systems. The orbit is marked stable when the two largest
+Floquet multiplier magnitudes sum to less than `2`, accounting for the unit
+multiplier along the orbit. This rule can misclassify periodically forced orbits.
 If `po` already has Floquet multipliers, they are reused. Otherwise,
 the returned orbit contains the multipliers computed during the stability check.
 Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
