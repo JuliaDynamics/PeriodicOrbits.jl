@@ -1,6 +1,6 @@
 export NewtonLinear
 
-using LinearAlgebra: svd
+using LinearAlgebra: I, dot, norm, svd
 
 const NEWTON_LINEAR_DEFAULTS = (
     min_norm=1e-10,
@@ -17,7 +17,12 @@ const NEWTON_LINEAR_DEFAULTS = (
 """
     NewtonLinear(; iterations=50, print_report=false, bounds=nothing, solve_kwargs=(;))
 
-Configure the linear Newton method. `bounds` can specify `"min"` and `"max"`
+Configure the linear Newton shooting method for autonomous ODEs. Call
+`periodic_orbit(ds, alg, guess; jac=nothing)` with an [`InitialGuess`](@ref)
+that includes a period. Supply `jac` to use an explicit Jacobian for the
+Newton search and Floquet calculation. The default uses automatic differentiation.
+
+`bounds` can specify `"min"` and `"max"`
 entries as collections of `(index, value)` pairs for the state followed by the period.
 In `solve_kwargs`, supply any subset of `min_norm` (step norm tolerance),
 `residual_tol` (orbit closure tolerance, default `1e-6`),
@@ -25,9 +30,10 @@ In `solve_kwargs`, supply any subset of `min_norm` (step norm tolerance),
 `damping_α`, `damping_c`, `damping_ρ`, `damping_max_steps`, and `max_period`
 (exclusive upper bound).
 
-The returned orbit contains all Floquet multipliers in `po.floquet` and the
-transverse stability in `po.stable`. If the solver fails to close the orbit
-within `residual_tol`, it returns `nothing`.
+The returned orbit stores the Floquet multipliers in `po.floquet_multipliers`
+and the stability classification in `po.stable`. Access `po.floquet_exponents`
+for the principal exponents. If the solver fails to close the orbit within
+`residual_tol`, it returns `nothing`.
 """
 @kwdef struct NewtonLinear{T} <: PeriodicOrbitFinder
     iterations::Int=50
@@ -36,23 +42,19 @@ within `residual_tol`, it returns `nothing`.
     solve_kwargs::T = NEWTON_LINEAR_DEFAULTS
 end
 
+function periodic_orbit(ds::CoupledODEs, alg::NewtonLinear, ig::InitialGuess=InitialGuess(ds); jac=nothing)
+    return periodic_orbit(TangentDynamicalSystem(ds; J=jac), ds, alg, ig)
+end
+
 function periodic_orbit(tds::TangentDynamicalSystem, ds::CoupledODEs, alg::NewtonLinear, ig::InitialGuess)
+    isnothing(ig.T) && throw(ArgumentError("NewtonLinear requires an initial period guess."))
     ndim = length(ig.u0)
     ic_T = SVector{ndim+1}([ig.u0; ig.T])
 
-    x = _newton_linear(
-            tds = tds,
-            ds = ds,
-            ic = ic_T,
-            alg=alg
-        )
-
+    x = _newton_linear(; tds, ds, ic=ic_T, alg)
     isnothing(x) && return nothing
-    u0 = x[1:end-1]
-    T = x[end]
-    multipliers = _floquet_multipliers(tds, u0, T)
-    stable = _isstable(multipliers)
-    return PeriodicOrbit(ds, u0, T; stable, floquet=multipliers)
+    po = PeriodicOrbit(ds, x[1:end-1], x[end])
+    return postability(ds, calculate_floquet_multipliers(tds, po))
 end
 
 
@@ -81,10 +83,10 @@ end
 
     # Fields
     - `ndim:Int`: Dimension of the dyamical system.
-    
+
     # Returns
     `Tuple{
-        
+
     }`
 """
 function _prealocate_variables(ndim)
@@ -96,61 +98,15 @@ function _prealocate_variables(ndim)
     return s_x, lhs_mat, rhs_vec, f_x, f_s_x
 end
 
-"""
-    Calculates the shooting residual `F(T, x_0) - x_0`.
-
-    # Arguments
-    - `tds::TangentDynamicalSystem`: As in the DynamicalSystems library
-    - `x_i::AbstractVector`: Initial condition with the integration time stored in the last element.
-    - `return_Sx::Bool=false`: Switch to determine if the function returns the position of the final point in phase space, defulats to `false`.
-
-    # Returns
-    If `return_Sx` is `true`:
-    - `Tuple{Vector{AbstractFloat}, Vector{AbstractFloat}}`: The difference between the initial condition and the resutling point in phase space after integration, and the final point in phase space.
-    
-    If `return_Sx` is false:
-    - `Vector{AbstractFloat}`: The difference between the initial condition and the resutling point in phase space after integration.
-"""
-function F_x(
-        tds::Union{TangentDynamicalSystem, CoupledODEs},
-        x_i::AbstractVector;
-        return_Sx::Bool=false
-    )
-
-    reinit!(tds, x_i[1:end-1])
-    step!(tds, x_i[end], true)
-
-    s_x = current_state(tds)
-    residual = s_x - x_i[1:end-1]
-    return return_Sx ? (residual, s_x) : residual
-end
-
-"""
-    Hidden function that generates a `TangentDynamicalSystem` that contains only one basis vector.
-
-    # Arguments
-    - `ls::CoupledODEs`: As in the `DynamicalSystems` library.
-    - `tds::TangentDynamicalSystem`: As in the `DynamicalSystems` library.
-    - `Q0::Union{Nothing, AbstractMatrix}=nothing`: Determines the basis of perturbations for the tangent linear system. If `nothing`, a single random basis vector is generated.
-
-    # Returns
-    `TangentDynamicalSystem`
-"""
-function _construct_tds_one_vec(
-    ls::CoupledODEs, 
-    tds::TangentDynamicalSystem; 
-    Q0::Union{Nothing, AbstractMatrix}=nothing
-    )::TangentDynamicalSystem
-
-    if isnothing(Q0)
-        Q0 = rand(dimension(ls), 1)
-    end
-    return TangentDynamicalSystem(ls, J=tds.J, Q0=Q0)
+function _shooting_error!(ds, endpoint, state_and_period)
+    u0 = state_and_period[1:end-1]
+    integrate_traj!(ds, u0, endpoint, state_and_period[end])
+    return norm(endpoint - u0)
 end
 
 
 """
-    Inplace function that updates the matrix `A` and the vector `g` in `A Δx = g`, the linearised UPO problem. 
+    Inplace function that updates the matrix `A` and the vector `g` in `A Δx = g`, the linearised UPO problem.
 
     # Arguments
     - `tds::TangentDynamicalSystem`: As in the `DynamicalSystems` library, tangent linear system of the model.
@@ -169,7 +125,7 @@ end
 
 """
 function construct_matrix!(;
-        tds::TangentDynamicalSystem, 
+        tds::TangentDynamicalSystem,
         x_i::Vector{T},
         t::T,
         ndim::Int,
@@ -203,7 +159,7 @@ end
 
 
 """
-    Used singular value decomposition to find the solution to`A Δx = g`, the linearised UPO problem. 
+    Used singular value decomposition to find the solution to`A Δx = g`, the linearised UPO problem.
 
     # Arguments
     - `tds::TangentDynamicalSystem`: As in the `DynamicalSystems` library, tangent linear system of the model.
@@ -219,14 +175,14 @@ end
 
     # Returns
     `Tuple{
-        Vector{Float64}, 
+        Vector{Float64},
         Vector{Float64}
-    }`: 
+    }`:
     Given `U Σ V* Δx= A Δx=g`, the inverted linear problem `V(U*g) / Σ`, with the singular values Σ
 
 """
 function svd_problem(;
-        tds::TangentDynamicalSystem, 
+        tds::TangentDynamicalSystem,
         x_i::Vector{T},
         t::T,
         ndim::Int,
@@ -239,7 +195,7 @@ function svd_problem(;
     ) where {T<:AbstractFloat}
 
     construct_matrix!(
-        tds=tds, 
+        tds=tds,
         x_i=x_i,
         t=t,
         ndim=ndim,
@@ -250,7 +206,7 @@ function svd_problem(;
         f_s_x=f_s_x,
         f=f
     )
-    
+
     U, Σ, V = svd(lhs_mat)
     return V * ((transpose(U) * rhs_vec) ./ Σ), Σ
 end
@@ -259,7 +215,7 @@ end
     Line search for finding the optimal step size in the Newton method.
 
     # Arguments
-    - `ds::CoupledODEs`: As in the `DynamicalSystems` library, system of model equations. 
+    - `ds::CoupledODEs`: As in the `DynamicalSystems` library, system of model equations.
     - `x_i::Vector{AbstractFloat}`: Initial condition or initial guess for finding the UPO.
     - `s_x::Vector{AbstractFloat}`: The point in the phase space after integration time of `t` from the initial point `x_i`.
     - `t::AbstractFloat`: Initial guess of the period of the UPO.
@@ -279,8 +235,8 @@ end
     `Int`: The number of iterations used to determine this coefficient.
 """
 function line_search(;
-        ds::CoupledODEs, 
-        x_i::Vector{T}, 
+        ds::CoupledODEs,
+        x_i::Vector{T},
         s_x::Vector{T},
         t::T,
         Δx::Vector{T},
@@ -345,30 +301,30 @@ function _iterate_problem_linear(;
         max_b::Union{Nothing, AbstractVector{<:Real}},
         max_period::Real
     ) where {T<:AbstractFloat}
-    
+
 
     Δx, Σ = svd_problem(
-        tds=tds, 
-        x_i=x_i[1:ndim], 
-        t=x_i[end], 
-        ndim=ndim, 
+        tds=tds,
+        x_i=x_i[1:ndim],
+        t=x_i[end],
+        ndim=ndim,
         s_x=s_x,
         lhs_mat=lhs_mat,
         rhs_vec=rhs_vec,
         f_x=f_x,
         f_s_x=f_s_x,
         f=f)
-        
+
     η = T(damping_α)
     k = 0
 
     if damping & (norm(Δx) < norm(x_i[1:ndim]) * 1e2)
         η, k = line_search(
-            ds=ds, 
-            x_i=x_i[1:ndim], 
+            ds=ds,
+            x_i=x_i[1:ndim],
             s_x=s_x,
             t=x_i[end],
-            Δx=Δx, 
+            Δx=Δx,
             ndim=ndim,
             del_x=rhs_vec,
             max_steps=damping_max_steps,
@@ -402,7 +358,7 @@ end
 
 """
     Hidden function that controls the Newton method UPO search.
-    
+
     # Argument
     - `tds::TangentDynamicalSystem`: As in the `DynamicalSystems` library, tangent linear system of the model.
     - `ds::CoupledODEs`: As in the `DynamicalSystems` library, the ODEs that describe the system.
@@ -417,7 +373,7 @@ end
 function _newton_linear(;
         tds::TangentDynamicalSystem,
         ds::CoupledODEs,
-        ic::SVector, 
+        ic::SVector,
         alg::NewtonLinear
     )
 
@@ -429,8 +385,6 @@ function _newton_linear(;
     residual_tol = hasproperty(options, :residual_tol) ? options.residual_tol : NEWTON_LINEAR_DEFAULTS.residual_tol
 
     ndim = dimension(ds)
-    delta_x = Array{Float64}(undef, alg.iterations)
-
     # Upper and lower bounds for each variable
     min_arr, max_arr = nothing, nothing
     if !isnothing(alg.bounds)
@@ -456,11 +410,10 @@ function _newton_linear(;
     report = Array{Any}(undef, alg.iterations, 5)
 
     i = 1
-    prev_error = norm(F_x(ds, ic))
-
     # Create re-used variables
     f_rule = dynamic_rule(ds)
     s_x, lhs_mat, rhs_vec, f_x, f_s_x = _prealocate_variables(ndim)
+    prev_error = _shooting_error!(ds, s_x, ic)
 
     while i <= alg.iterations
         del_x, dx, k = _iterate_problem_linear(
@@ -484,11 +437,10 @@ function _newton_linear(;
             max_period=options.max_period
         )
         del_x[end] < options.max_period || break
-        next_error = norm(F_x(ds, del_x))
+        next_error = _shooting_error!(ds, s_x, del_x)
         next_error <= prev_error * options.error_flex || break
 
         xs[i+1, :] .= del_x
-        delta_x[i] = dx
         report[i, :] .= (i, del_x[end], dx, next_error, k)
         prev_error = next_error
         i += 1
@@ -501,6 +453,6 @@ function _newton_linear(;
             println(join(row, '\t'))
         end
     end
-    
+
     return prev_error <= residual_tol ? xs[i, :] : nothing
 end

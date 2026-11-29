@@ -25,13 +25,21 @@ end
     tds = TangentDynamicalSystem(ds; J=lorenz63_j)
     @test lorenz63_j(x0, p, 0.0) ≈ jacobian(ds)(x0, p, 0.0)
 
-    @testset "Two-lobe orbit" begin
+    @testset "Two-lobe orbit ($label)" for (label, jac) in (
+            ("automatic Jacobian", nothing), ("explicit Jacobian", lorenz63_j),
+        )
         # A near recurrence of the Lorenz trajectory seeds the two-lobe orbit.
         guess = InitialGuess(SVector(1.83386, 2.69745, 15.357), 1.56)
-        po = periodic_orbit(tds, ds, NewtonLinear(), guess)
+        po = periodic_orbit(ds, NewtonLinear(), guess; jac)
         @test po isa PeriodicOrbit
         @test po.T ≈ 1.55865221 atol=1e-7
         @test po.stable === false
+        @test length(po.floquet_multipliers) == dimension(ds)
+        @test issorted(abs.(po.floquet_multipliers); rev=true)
+        @test abs(po.floquet_multipliers[1]) > 1
+        @test po.floquet_multipliers[2] ≈ 1 atol=1e-6
+        @test po.floquet_exponents ≈ log.(complex.(po.floquet_multipliers)) ./ po.T
+        @test calculate_floquet_multipliers(tds, po) === po
 
         u0 = po.points[1]
         reinit!(ds, u0)
@@ -41,6 +49,7 @@ end
 
     @testset "Non-convergence" begin
         guess = InitialGuess(x0, 5.0)
-        @test isnothing(periodic_orbit(tds, ds, NewtonLinear(iterations=1), guess))
+        @test isnothing(periodic_orbit(ds, NewtonLinear(iterations=1), guess))
+        @test_throws ArgumentError periodic_orbit(ds, NewtonLinear())
     end
 end
