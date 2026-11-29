@@ -1,12 +1,12 @@
-export calculate_floquet_multipliers, floquet_exponents
+export calculate_floquet_multipliers
 
 using LinearAlgebra: I, eigvals
 
 """
     calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)
 
-Return an orbit with its Floquet multipliers sorted by decreasing magnitude
-and its principal Floquet exponents in the same order.
+Return an orbit with its Floquet multipliers sorted by decreasing magnitude.
+Its `floquet_exponents` property gives the principal exponents in that order.
 `tds` must track a full basis of tangent vectors.
 """
 function calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)::PeriodicOrbit
@@ -23,20 +23,14 @@ function _floquet_multipliers(tds::TangentDynamicalSystem, u0, period)
     return sort!(multipliers; by=abs, rev=true)
 end
 
-_floquet_exponents(multipliers, T) = log.(complex.(multipliers)) ./ T
-
-"""
-    floquet_exponents(po::PeriodicOrbit)
-
-Return a named tuple with the real (`μ`) and imaginary (`ω`) parts of the
-principal Floquet exponents stored in `po.floquet_exponents`. Each exponent
-is the principal complex logarithm of its multiplier divided by the period.
-The orbit must already have Floquet multipliers.
-"""
-function floquet_exponents(po::PeriodicOrbit)
-    exponents = po.floquet_exponents
-    if ismissing(exponents)
-        throw(ArgumentError("Floquet multipliers have not been calculated"))
+function Base.getproperty(po::PeriodicOrbit, name::Symbol)
+    if name === :floquet_exponents
+        multipliers = getfield(po, :floquet_multipliers)
+        ismissing(multipliers) && return missing
+        return log.(complex.(multipliers)) ./ getfield(po, :T)
     end
-    return (μ=real.(exponents), ω=imag.(exponents))
+    return getfield(po, name)
 end
+
+Base.propertynames(po::PeriodicOrbit, private::Bool=false) =
+    (fieldnames(typeof(po))..., :floquet_exponents)

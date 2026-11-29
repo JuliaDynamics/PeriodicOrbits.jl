@@ -18,8 +18,7 @@ For continuous-time systems, the stability check uses the two largest Floquet
 multiplier magnitudes. The orbit is marked stable when their sum is less than `2`.
 For an autonomous orbit, this accounts for the unit multiplier along the orbit.
 If `po` already has Floquet multipliers, they are reused. Otherwise,
-the returned orbit contains the multipliers and principal exponents computed
-during the stability check.
+the returned orbit contains the multipliers computed during the stability check.
 Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
 
 The default value of jacobian rule `jac` is obtained via automatic differentiation.
@@ -28,7 +27,7 @@ function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=jacobian(ds
     u0 = po.points[1]
     T = po.T
     stability = _isstable(ds, u0, T, jac)
-    return PeriodicOrbit(po.points, T, stability, po.floquet_multipliers, po.floquet_exponents)
+    return PeriodicOrbit(po.points, T, stability, po.floquet_multipliers)
 end
 
 function postability(ds::CoupledODEs, po::PeriodicOrbit, jac=nothing)
@@ -37,9 +36,8 @@ function postability(ds::CoupledODEs, po::PeriodicOrbit, jac=nothing)
         u0 = po.points[1]
         tds = TangentDynamicalSystem(ds; u0, J=jac)
         multipliers = _floquet_multipliers(tds, u0, po.T)
-        return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)
     end
-    return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers, po.floquet_exponents)
+    return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)
 end
 
 # discrete OOP

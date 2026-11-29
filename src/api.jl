@@ -43,28 +43,22 @@ A structure that contains information about a periodic orbit.
   this is set to `missing`.
 * `floquet_multipliers::Union{Vector{Float64}, Vector{ComplexF64}, Missing}` -
   Floquet multipliers of the periodic orbit, or `missing` if unavailable.
-* `floquet_exponents` - vector of principal complex Floquet exponents, in the same
-  order as the multipliers, or `missing` if the multipliers are unavailable.
+* `floquet_exponents` - computed property returning the principal complex Floquet
+  exponents in multiplier order, or `missing` if the multipliers are unavailable.
+  Each exponent is the principal complex logarithm of its multiplier divided by `T`.
 """
 struct PeriodicOrbit{
         D, B, R<:Real, S<:Union{Bool, Missing},
         C<:Union{Vector{ComplexF64}, Vector{Float64}, Missing},
-        E<:Union{Vector{<:Complex}, Missing},
     }
     points::StateSpaceSet{D, B}
     T::R
     stable::S
     floquet_multipliers::C
-    floquet_exponents::E
 end
 
-function PeriodicOrbit(
-        points::StateSpaceSet, T::Real, stable::Union{Bool, Missing},
-        floquet_multipliers::Union{Vector{ComplexF64}, Vector{Float64}, Missing}=missing,
-    )
-    exponents = ismissing(floquet_multipliers) ? missing : _floquet_exponents(floquet_multipliers, T)
-    return PeriodicOrbit(points, T, stable, floquet_multipliers, exponents)
-end
+PeriodicOrbit(points::StateSpaceSet, T::Real, stable::Union{Bool, Missing}) =
+    PeriodicOrbit(points, T, stable, missing)
 
 """
     PeriodicOrbit(ds::DynamicalSystem, u0, T; Δt, stable=missing, floquet_multipliers=missing) → po
@@ -78,8 +72,8 @@ For discrete time systems `Δt` is ignored and `T` must be an integer,
 and the orbit has exactly `T` points.
 
 Supply `stable` and `floquet_multipliers` to store values already computed. Omitted values
-default to `missing`. The principal Floquet exponents are derived from the
-multipliers when available. For continuous-time orbits, [`postability`](@ref)
+default to `missing`. Accessing `po.floquet_exponents` derives the principal
+exponents from the current multipliers. For continuous-time orbits, [`postability`](@ref)
 also classifies stability.
 """
 function PeriodicOrbit(

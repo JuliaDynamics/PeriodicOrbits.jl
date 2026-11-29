@@ -196,7 +196,7 @@ end
     reused = postability(ds, stored)
     @test reused.stable === false
     @test reused.floquet_multipliers === stored.floquet_multipliers
-    @test reused.floquet_exponents === stored.floquet_exponents
+    @test reused.floquet_exponents == stored.floquet_exponents
 
     recomputed = postability(ds, stored, superhopfOOPjac)
     @test recomputed.stable === true

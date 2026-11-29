@@ -41,20 +41,18 @@ using Test, PeriodicOrbits
     end
 
     @testset "Exponents" begin
+        @test hasproperty(raw, :floquet_exponents)
         @test ismissing(raw.floquet_exponents)
-        @test_throws ArgumentError floquet_exponents(raw)
 
         expected = [-0.1 - 0.25im, -0.5, 0.0, -0.1 + 0.25im]
         @test sort(po.floquet_exponents; by=exponent -> (imag(exponent), real(exponent))) ≈ expected atol=1e-8
-        exponents = floquet_exponents(po)
-        @test exponents.μ ≈ [0.0, -0.1, -0.1, -0.5] atol=1e-8
-        @test sort(exponents.ω) ≈ [-0.25, 0.0, 0.0, 0.25] atol=1e-8
 
         # A negative real multiplier has principal argument π.
         signed = PeriodicOrbit(ds, u0, period; floquet_multipliers=[1.0, 0.5, -0.5, -0.25])
-        signed_exponents = floquet_exponents(signed)
-        @test signed_exponents.μ ≈ log.(abs.(signed.floquet_multipliers)) ./ period
-        @test signed_exponents.ω ≈ [0.0, 0.0, π, π] ./ period
+        @test signed.floquet_exponents ≈ [0.0, log(0.5), log(0.5) + π*im, log(0.25) + π*im] ./ period
+
+        signed.floquet_multipliers[2] = 2.0
+        @test signed.floquet_exponents[2] ≈ log(2.0) / period
     end
 
     @testset "Langford unstable periodic orbit" begin
