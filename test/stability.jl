@@ -30,9 +30,6 @@ end
             (logistic_ruleIIP, nothing),
         ]
         ds = DeterministicIteratedMap(rule, [0.4], [4.0])
-        if isnothing(jacob)
-            jacob = jacobian(ds)
-        end
         # not using StaticArrays to work with IIP
         period3window = [[x] for x in [0.15933615523767342, 0.5128107111364378, 0.9564784814729845]]
         r = 2.3
@@ -61,9 +58,6 @@ end
 
 
         ds = DeterministicIteratedMap(rule, [0.0, 0.0], [1.4, 0.3])
-        if isnothing(jacob)
-            jacob = jacobian(ds)
-        end
         # not using StaticArrays to work with IIP
         unstable_period2 = [
             [0.88389, 0.88389],
@@ -150,9 +144,6 @@ end
         ω = 1.1 # angular frequency
         T = 2*π/ω # period of the stable limit cycle
         ds = CoupledODEs(rule, [x, y], [μ, ω], diffeq=(abstol=1e-8, reltol=1e-8))
-        if isnothing(jac)
-            jac = jacobian(ds)
-        end
         po = PeriodicOrbit(ds, current_state(ds), T; Δt = 0.5)
         @test ismissing(po.stable) && ismissing(po.floquet_multipliers)
         @test postability(ds, po, jac).stable === result

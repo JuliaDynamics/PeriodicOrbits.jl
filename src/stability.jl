@@ -24,9 +24,10 @@ Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
 
 The default value of jacobian rule `jac` is obtained via automatic differentiation.
 """
-function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=jacobian(ds))
+function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=nothing)
     u0 = po.points[1]
     T = po.T
+    jac = isnothing(jac) ? DynamicalSystemsBase.jacobian(ds) : jac
     stability = _isstable(ds, u0, T, jac)
     return PeriodicOrbit(po.points, T, stability, po.floquet_multipliers)
 end
