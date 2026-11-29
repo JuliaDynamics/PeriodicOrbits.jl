@@ -18,7 +18,8 @@ For continuous-time systems, the stability is determined by the Floquet multipli
 monodromy matrix. The multiplier closest to `+1` represents the neutral direction
 along the orbit. The orbit is stable if the magnitude of every other multiplier is
 less than `1`. If `po` already has Floquet multipliers, they are reused. Otherwise,
-the returned orbit contains the multipliers computed during the stability check.
+the returned orbit contains the multipliers and principal exponents computed
+during the stability check.
 Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
 
 The default value of jacobian rule `jac` is obtained via automatic differentiation.
@@ -27,17 +28,18 @@ function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=jacobian(ds
     u0 = po.points[1]
     T = po.T
     stability = _isstable(ds, u0, T, jac)
-    return PeriodicOrbit(po.points, T, stability, po.floquet)
+    return PeriodicOrbit(po.points, T, stability, po.floquet_multipliers, po.floquet_exponents)
 end
 
 function postability(ds::CoupledODEs, po::PeriodicOrbit, jac=nothing)
-    multipliers = po.floquet
+    multipliers = po.floquet_multipliers
     if ismissing(multipliers) || !isnothing(jac)
         u0 = po.points[1]
         tds = TangentDynamicalSystem(ds; u0, J=jac)
         multipliers = _floquet_multipliers(tds, u0, po.T)
+        return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)
     end
-    return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)
+    return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers, po.floquet_exponents)
 end
 
 # discrete OOP
