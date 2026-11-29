@@ -159,6 +159,24 @@ end
     end
 end
 
+@testset "stability of a periodically forced orbit" begin
+    function forced_cycle(u, p, t)
+        x, y, z = u
+        growth, decay = p
+        return SVector(-sin(t) + growth * (x - cos(t)),
+                       decay * y - 0.5 * z, 0.5 * y + decay * z)
+    end
+
+    # (cos(t), 0, 0) is periodic with no neutral multiplier.
+    T = 2π
+    u0 = SVector(1.0, 0.0, 0.0)
+    ds = CoupledODEs(forced_cycle, u0, [log(1.1) / T, log(0.95) / T];
+                     diffeq=(abstol=1e-11, reltol=1e-11))
+    po = postability(ds, PeriodicOrbit(ds, u0, T))
+    @test po.floquet_multipliers ≈ [1.1, -0.95, -0.95] atol=1e-8
+    @test po.stable === false
+end
+
 @testset "reuse of Floquet multipliers" begin
     ds = CoupledODEs(superhopfOOP, [1.0, 0.0], [1.0, 1.0]; diffeq=(abstol=1e-10, reltol=1e-10))
     tds = TangentDynamicalSystem(ds; J=superhopfOOPjac)

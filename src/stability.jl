@@ -14,10 +14,10 @@ of `po.T`-th iterate of the dynamical system `ds` at the point `po.points[1]`. I
 maximum absolute value of the eigenvalues is less than `1`, the periodic orbit is marked
 as stable.
 
-For continuous-time systems, the stability is determined by the Floquet multipliers of the
-monodromy matrix. The multiplier closest to `+1` represents the neutral direction
-along the orbit. The orbit is stable if the magnitude of every other multiplier is
-less than `1`. If `po` already has Floquet multipliers, they are reused. Otherwise,
+For continuous-time systems, the stability check uses the two largest Floquet
+multiplier magnitudes. The orbit is marked stable when their sum is less than `2`.
+For an autonomous orbit, this accounts for the unit multiplier along the orbit.
+If `po` already has Floquet multipliers, they are reused. Otherwise,
 the returned orbit contains the multipliers and principal exponents computed
 during the stability check.
 Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
@@ -76,7 +76,7 @@ function _isstable(ds::DeterministicIteratedMap{true}, u0::AbstractArray{<:Real}
 end
 
 function _isstable(multipliers::AbstractVector)
-    # The multiplier closest to +1 is the neutral direction along the orbit.
-    neutral = argmin(abs.(multipliers .- 1))
-    return all(i -> i == neutral || abs(multipliers[i]) < 1, eachindex(multipliers))
+    magnitudes = sort!(abs.(multipliers))
+    length(magnitudes) == 1 && return only(magnitudes) < 1
+    return magnitudes[end-1] + magnitudes[end] - 1 < 1
 end
