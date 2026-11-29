@@ -1,34 +1,26 @@
 export calculate_floquet_multipliers, floquet_exponents
 
-import LinearAlgebra: I
+using LinearAlgebra: I, eigvals
 
 """
-    Calculates the Floquet Multipliers of an periodic orbit.
+    calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)
 
-    # Arguments
-    - `tds::TangentDynamicalSystem`: Tangent linear system, as defined in the `DynamicalSystems` library.
-    - `ic::Vector{AbstractFloat}`: Initial condition in phase space of the periodic orbit
-    - `period::AbstractFloat`: Period of the periodic orbit.
-
-    # Returns
-    - `Union{Vector{Complex}, Vector{AbstractFloat}}`: Floquet multipliers of the periodic orbit.
+Return an orbit with its Floquet multipliers sorted by decreasing magnitude.
+`tds` must track a full basis of tangent vectors.
 """
 function calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)::PeriodicOrbit
-    if ismissing(po.floquet)
-        ic = po.points[1]
-        period = po.T
-        reinit!(tds, ic, Q0=Matrix(1.0I, length(ic), length(ic)))
-        step!(tds, period, true)
-        M = current_state(tds.ds)[:, 2:end]
-        Λ = eigvals(M)
-        Λ = reverse(sort(Λ, by=abs))
-
-        return PeriodicOrbit(po.points, po.T, po.stable, Λ)
-    else
-        return po
-    end
+    ismissing(po.floquet) || return po
+    multipliers = _floquet_multipliers(tds, po.points[1], po.T)
+    return PeriodicOrbit(po.points, po.T, po.stable, multipliers)
 end
 
+function _floquet_multipliers(tds::TangentDynamicalSystem, u0, period)
+    n = length(u0)
+    basis = Matrix{Float64}(I, n, n)
+    integrate_tgls!(tds, u0, nothing, period, basis)
+    multipliers = eigvals(basis)
+    return sort!(multipliers; by=abs, rev=true)
+end
 
 struct Floquet_exp{T<:AbstractFloat}
     μ::Vector{T}
@@ -36,21 +28,16 @@ struct Floquet_exp{T<:AbstractFloat}
 end
 
 """
-    Calculates the Floquet Exponents of an periodic orbit, given the Floquet Multipliers.
+    floquet_exponents(po::PeriodicOrbit)
 
-    # Arguments
-    - `Λ::Union{Vector{Complex{AbstractFloat}}}, UPO_sol}`: Floquet multipliers of a periodic orbit.
-    - `T_p::AbstractFloat`: Period of the periodic orbit.
-
-    # Returns
-    - `Floquet_exp`: `struct` containing the real and complex components o the Floquet exponents.
+Return the real (`μ`) and imaginary (`ω`) parts of the principal Floquet
+exponents, computed as the complex logarithm of each multiplier divided by the
+period. The orbit must already have Floquet multipliers.
 """
 function floquet_exponents(po::PeriodicOrbit)
     if ismissing(po.floquet)
-        throw(ArugmentError("Floquet exponents have not been calculated"))
+        throw(ArgumentError("Floquet multipliers have not been calculated"))
     end
-    period = po.T
-    Λ = po.floquet
-    exps = log.(Λ) .* (1 / period)
+    exps = log.(complex.(po.floquet)) ./ po.T
     return Floquet_exp(real.(exps), imag.(exps))
 end

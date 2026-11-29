@@ -41,7 +41,7 @@ A structure that contains information about a periodic orbit.
 * `stable::Union{Bool, Missing}` - local stability of the periodic orbit.
   If the stability is unknown (not computed automatically by an algorithm),
   this is set to `missing`.
-* `floquet::Union{Array{ComplexF64}, Missing}` - Floquet multipliers of the periodic orbit.
+* `floquet::Union{Vector{Float64}, Vector{ComplexF64}, Missing}` - Floquet multipliers of the periodic orbit.
   If the Floquet multipliers are not computed this is set to missing.
 """
 struct PeriodicOrbit{D, B, R<:Real, S<:Union{Bool, Missing}, C<:Union{Vector{ComplexF64}, Vector{Float64}, Missing}}
@@ -51,9 +51,11 @@ struct PeriodicOrbit{D, B, R<:Real, S<:Union{Bool, Missing}, C<:Union{Vector{Com
     floquet::C
 end
 
+PeriodicOrbit(points::StateSpaceSet, T::Real, stable::Union{Bool, Missing}) =
+    PeriodicOrbit(points, T, stable, missing)
+
 """
-    PeriodicOrbit(ds::DynamicalSystem, u0, T; Δt, stable)
-        T::AbstractFloat, Δt=T/$(default_Δt_partition), stable=missing) → po
+    PeriodicOrbit(ds::DynamicalSystem, u0, T; Δt, stable=missing, floquet=missing) → po
 
 Construct a complete [`PeriodicOrbit`](@ref) with period `T` for `ds` by starting from `u0`.
 
@@ -63,7 +65,9 @@ a trajectory with step `Δt` which by default it is `T/$(default_Δt_partition)`
 For discrete time systems `Δt` is ignored and `T` must be an integer,
 and the orbit has exactly `T` points.
 
-If the stability of the PO is known, you can provide it as a keyword.
+Supply `stable` and `floquet` to store values already computed. Omitted values
+default to `missing`. For continuous-time orbits, [`postability`](@ref) fills
+both fields and [`calculate_floquet_multipliers`](@ref) fills only `floquet`.
 """
 function PeriodicOrbit(
         ds::ContinuousTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Real;

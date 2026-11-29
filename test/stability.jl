@@ -123,17 +123,13 @@ function subhopfOOPjac(u, p, t)
             (2*x*y + ω) (-μ + x^2 + 3*y^2)
         ]
     )
-    return SVector(
-        -(μ - x^2 - y^2)*x - ω*y,
-        -(μ - x^2 - y^2)*y + ω*x
-    )
 end
 function subhopfIIP(du, u, p, t)
     du[:] = subhopfOOP(u, p, t)
     return nothing
 end
 function subhopfIIPjac(du, u, p, t)
-    du[:] = subhopfOOPjac(u, p, t)
+    du[:, :] = subhopfOOPjac(u, p, t)
     return nothing
 end
 
@@ -157,6 +153,32 @@ end
         if isnothing(jac)
             jac = jacobian(ds)
         end
-        @test postability(ds, PeriodicOrbit(ds, current_state(ds), T; Δt = 0.5), jac).stable ==  result
+        po = PeriodicOrbit(ds, current_state(ds), T; Δt = 0.5)
+        @test ismissing(po.stable) && ismissing(po.floquet)
+        @test postability(ds, po, jac).stable === result
     end
+end
+
+@testset "reuse of Floquet multipliers" begin
+    ds = CoupledODEs(superhopfOOP, [1.0, 0.0], [1.0, 1.0]; diffeq=(abstol=1e-10, reltol=1e-10))
+    tds = TangentDynamicalSystem(ds; J=superhopfOOPjac)
+    raw = PeriodicOrbit(ds, current_state(ds), 2π)
+
+    classified = postability(ds, raw)
+    @test classified.stable === true
+    @test classified.floquet ≈ [1.0, exp(-4π)] atol=1e-7
+    @test calculate_floquet_multipliers(tds, classified) === classified
+
+    with_multipliers = calculate_floquet_multipliers(tds, raw)
+    @test postability(ds, with_multipliers).floquet === with_multipliers.floquet
+
+    # Use a synthetic unstable multiplier to distinguish cache use from reintegration.
+    stored = PeriodicOrbit(raw.points, raw.T, missing, [2.0, 1.0])
+    reused = postability(ds, stored)
+    @test reused.stable === false
+    @test reused.floquet === stored.floquet
+
+    recomputed = postability(ds, stored, superhopfOOPjac)
+    @test recomputed.stable === true
+    @test recomputed.floquet ≈ classified.floquet atol=1e-7
 end

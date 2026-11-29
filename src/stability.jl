@@ -15,9 +15,11 @@ maximum absolute value of the eigenvalues is less than `1`, the periodic orbit i
 as stable.
 
 For continuous-time systems, the stability is determined by the Floquet multipliers of the
-monodromy matrix. If the maximum absolute value of the Floquet multipliers is less than
-`1` (while neglecting the multiplier which is always 1), the periodic orbit is marked
-as stable.
+monodromy matrix. The multiplier closest to `+1` represents the neutral direction
+along the orbit. The orbit is stable if the magnitude of every other multiplier is
+less than `1`. If `po` already has Floquet multipliers, they are reused. Otherwise,
+the returned orbit contains the multipliers computed during the stability check.
+Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
 
 The default value of jacobian rule `jac` is obtained via automatic differentiation.
 """
@@ -25,7 +27,17 @@ function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=jacobian(ds
     u0 = po.points[1]
     T = po.T
     stability = _isstable(ds, u0, T, jac)
-    return PeriodicOrbit(po.points, po.T, stability)
+    return PeriodicOrbit(po.points, T, stability, po.floquet)
+end
+
+function postability(ds::CoupledODEs, po::PeriodicOrbit, jac=nothing)
+    multipliers = po.floquet
+    if ismissing(multipliers) || !isnothing(jac)
+        u0 = po.points[1]
+        tds = TangentDynamicalSystem(ds; u0, J=jac)
+        multipliers = _floquet_multipliers(tds, u0, po.T)
+    end
+    return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)
 end
 
 # discrete OOP
@@ -61,12 +73,8 @@ function _isstable(ds::DeterministicIteratedMap{true}, u0::AbstractArray{<:Real}
     return maximum(abs.(eigs)) < 1
 end
 
-function _isstable(ds::CoupledODEs, u0::AbstractArray{<:Real}, T::AbstractFloat, jac)
-    tands = TangentDynamicalSystem(ds, u0=u0; J=jac)
-    step!(tands, T, true)
-    monodromy = current_deviations(tands)
-    floq_muls = abs.(eigvals(Array(monodromy)))
-    sort!(floq_muls)
-    x = floq_muls[end-1] + floq_muls[end] - 1
-    return x < 1
+function _isstable(multipliers::AbstractVector)
+    # The multiplier closest to +1 is the neutral direction along the orbit.
+    neutral = argmin(abs.(multipliers .- 1))
+    return all(i -> i == neutral || abs(multipliers[i]) < 1, eachindex(multipliers))
 end
