@@ -5,9 +5,13 @@ using LinearAlgebra: I, eigvals
 """
     calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)
 
-Return an orbit with its Floquet multipliers sorted by decreasing magnitude.
-Its `floquet_exponents` property gives the principal exponents in that order.
-`tds` must track a full basis of tangent vectors.
+Compute the Floquet multipliers by evolving a full tangent basis for one orbit
+period. Use a `TangentDynamicalSystem` for the system that generated `po`.
+
+The returned orbit stores the computed multipliers in `floquet_multipliers`,
+sorted by decreasing magnitude, and retains `po.stable`. The
+`floquet_exponents` property gives the principal exponents in the same order.
+If the orbit already has multipliers, return it directly.
 """
 function calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)::PeriodicOrbit
     ismissing(po.floquet_multipliers) || return po
