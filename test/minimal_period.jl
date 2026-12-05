@@ -40,6 +40,16 @@ end
     @test length(minT_po.points) == floor(minT_po.T / Dt)
 end
 
+@testset "Minimal period with a fast Poincaré crossing" begin
+    u0 = SVector(-6.772308473964588, -12.867562441948634, 10.024431472094838)
+    T = 4.534107948933703
+    ds = CoupledODEs(lorenz_rule, u0, [10.0, 28.0, 8 / 3];
+        diffeq=(abstol=1e-11, reltol=1e-11))
+    po = PeriodicOrbit(ds, u0, 2T)
+
+    @test minimal_period(ds, po).T ≈ T atol=1e-6
+end
+
 function normalhopf(u, p, t)
     # https://en.wikipedia.org/wiki/Hopf_bifurcation
     x, y = u

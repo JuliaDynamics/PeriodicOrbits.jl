@@ -53,16 +53,17 @@ end
 function _set_period(ds::DynamicalSystem, po, newT, Δt)
     newT == po.T && return po
 
-    Dt = 1
-    if !isdiscretetime(ds)
-        if ismissing(Δt)
-            # ensure that continuous po has the same amount of points
-            Dt = newT/default_Δt_partition
-        else
-            Dt = Δt
-        end
+    u0 = po.points[1]
+    if isdiscretetime(ds)
+        points = complete_orbit(ds, u0, newT; Δt=1)
+    elseif ismissing(Δt)
+        Dt = newT / default_Δt_partition
+        # End between the last sample and the full period so rounding cannot drop a sample.
+        points, _ = trajectory(ds, newT - Dt/2, u0; Δt=Dt)
+    else
+        points = complete_orbit(ds, u0, newT; Δt)
     end
-    return PeriodicOrbit(complete_orbit(ds, po.points[1], newT; Δt=Dt), newT, po.stable)
+    return PeriodicOrbit(points, newT, po.stable)
 end
 
 function _minimal_period(ds::DiscreteTimeDynamicalSystem, u0, T; atol=1e-4)
@@ -84,7 +85,9 @@ function _minimal_period(ds::ContinuousTimeDynamicalSystem, u0, T;atol=1e-4, max
     u1 = current_state(ds)
     a = u1 - u0_
     b = dot(a, u0_)
-    pmap = PoincareMap(ds, [a..., b]; u0=u0_)
+    # A small crossing-time error can exceed the state-space tolerance on fast returns.
+    rootkw = (xrtol=1e-12, atol=1e-14)
+    pmap = PoincareMap(ds, [a..., b]; u0=u0_, rootkw)
     t0 = current_crossing_time(pmap)
     for _ in 1:maxiter
         step!(pmap)
