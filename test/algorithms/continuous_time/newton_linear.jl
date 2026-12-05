@@ -47,6 +47,20 @@ end
         @test norm(current_state(ds) - u0) <= 1e-6
     end
 
+    @testset "Batch with a supplied tangent system" begin
+        guess = InitialGuess(SVector(1.83386, 2.69745, 15.357), 1.56)
+        rejected = InitialGuess(x0, -1.0)
+        alg = NewtonLinear()
+        guesses = [guess, rejected, guess]
+
+        first_orbit, failed, last_orbit = periodic_orbits(tds, ds, alg, guesses)
+        @test failed === nothing
+        @test first_orbit.T ≈ 1.55865221 atol=1e-7
+        @test last_orbit.T ≈ first_orbit.T
+        @test last_orbit.floquet_multipliers ≈ first_orbit.floquet_multipliers
+        @test isempty(periodic_orbits(tds, ds, alg, InitialGuess[]))
+    end
+
     @testset "Non-convergence" begin
         guess = InitialGuess(x0, 5.0)
         @test isnothing(periodic_orbit(ds, NewtonLinear(iterations=1), guess))
