@@ -27,6 +27,15 @@ using Test, PeriodicOrbits
         @test floquet_multipliers(tds, po) === po
     end
 
+    @testset "Tangent basis" begin
+        partial_tds = TangentDynamicalSystem(ds; k=1)
+        @test_throws DimensionMismatch floquet_multipliers(partial_tds, raw)
+
+        first_orbit = floquet_multipliers(tds, raw)
+        second_orbit = floquet_multipliers(tds, raw)
+        @test second_orbit.floquet_multipliers ≈ first_orbit.floquet_multipliers
+    end
+
     @testset "Custom Jacobian" begin
         zero_jacobian(u, p, t) = zero(SMatrix{4,4,Float64,16})
         recomputed = floquet_multipliers(ds, po; J=zero_jacobian)
