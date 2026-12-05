@@ -36,7 +36,7 @@ function postability(ds::CoupledODEs, po::PeriodicOrbit, jac=nothing)
     multipliers = po.floquet_multipliers
     if ismissing(multipliers) || !isnothing(jac)
         u0 = po.points[1]
-        tds = TangentDynamicalSystem(ds; u0, J=jac)
+        tds = tangent_linear_system(ds; u0, J=jac)
         multipliers = _floquet_multipliers(tds, u0, po.T)
     end
     return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)

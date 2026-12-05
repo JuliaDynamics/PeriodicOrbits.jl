@@ -189,7 +189,13 @@ end
     @test reused.floquet_multipliers === stored.floquet_multipliers
     @test reused.floquet_exponents == stored.floquet_exponents
 
-    recomputed = postability(ds, stored, superhopfOOPjac)
+    jacobian_called = Ref(false)
+    function custom_jacobian(u, p, t)
+        jacobian_called[] = true
+        return superhopfOOPjac(u, p, t)
+    end
+    recomputed = postability(ds, stored, custom_jacobian)
+    @test jacobian_called[]
     @test recomputed.stable === true
     @test recomputed.floquet_multipliers ≈ classified.floquet_multipliers atol=1e-7
     @test recomputed.floquet_exponents ≈ classified.floquet_exponents atol=1e-7

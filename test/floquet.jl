@@ -12,7 +12,7 @@ using Test, PeriodicOrbits
     ds = CoupledODEs(cycle_with_transverse_rotation, u0; diffeq=(abstol=1e-11, reltol=1e-11))
     tds = TangentDynamicalSystem(ds)
     raw = PeriodicOrbit(ds, u0, period; stable=true)
-    po = floquet_multipliers(tds, raw)
+    po = floquet_multipliers(ds, raw)
 
     @testset "Multipliers" begin
         @test po.points === raw.points
@@ -23,7 +23,16 @@ using Test, PeriodicOrbits
         @test po.floquet_multipliers[1] ≈ 1 atol=1e-8
         @test sort(po.floquet_multipliers[2:3]; by=imag) ≈ exp(-0.1 * period) .* [-im, im] atol=1e-8
         @test po.floquet_multipliers[4] ≈ exp(-0.5 * period) atol=1e-8
+        @test floquet_multipliers(ds, po) === po
         @test floquet_multipliers(tds, po) === po
+    end
+
+    @testset "Custom Jacobian" begin
+        zero_jacobian(u, p, t) = zero(SMatrix{4,4,Float64,16})
+        recomputed = floquet_multipliers(ds, po; J=zero_jacobian)
+        @test recomputed.floquet_multipliers ≈ ones(4)
+        @test recomputed.points === po.points
+        @test recomputed.stable === po.stable
     end
 
     @testset "OptimizedShooting orbit" begin
