@@ -6,6 +6,7 @@ testfile(file, testname=defaultname(file)) = @testset "$testname" begin; include
 
 @testset "PeriodicOrbits" begin
     testfile("api.jl")
+    testfile("integration.jl")
     testfile("floquet.jl")
     testfile("stability.jl")
     testfile("minimal_period.jl")
