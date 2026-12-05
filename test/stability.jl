@@ -177,9 +177,9 @@ end
     @test classified.stable === true
     @test classified.floquet_multipliers ≈ [1.0, exp(-4π)] atol=1e-7
     @test classified.floquet_exponents ≈ [0.0, -2.0] atol=1e-7
-    @test calculate_floquet_multipliers(tds, classified) === classified
+    @test floquet_multipliers(tds, classified) === classified
 
-    with_multipliers = calculate_floquet_multipliers(tds, raw)
+    with_multipliers = floquet_multipliers(tds, raw)
     @test postability(ds, with_multipliers).floquet_multipliers === with_multipliers.floquet_multipliers
 
     # Use a synthetic unstable multiplier to distinguish cache use from reintegration.

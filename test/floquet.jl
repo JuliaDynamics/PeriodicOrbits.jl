@@ -12,7 +12,7 @@ using Test, PeriodicOrbits
     ds = CoupledODEs(cycle_with_transverse_rotation, u0; diffeq=(abstol=1e-11, reltol=1e-11))
     tds = TangentDynamicalSystem(ds)
     raw = PeriodicOrbit(ds, u0, period; stable=true)
-    po = calculate_floquet_multipliers(tds, raw)
+    po = floquet_multipliers(tds, raw)
 
     @testset "Multipliers" begin
         @test po.points === raw.points
@@ -23,7 +23,7 @@ using Test, PeriodicOrbits
         @test po.floquet_multipliers[1] ≈ 1 atol=1e-8
         @test sort(po.floquet_multipliers[2:3]; by=imag) ≈ exp(-0.1 * period) .* [-im, im] atol=1e-8
         @test po.floquet_multipliers[4] ≈ exp(-0.5 * period) atol=1e-8
-        @test calculate_floquet_multipliers(tds, po) === po
+        @test floquet_multipliers(tds, po) === po
     end
 
     @testset "OptimizedShooting orbit" begin
@@ -32,7 +32,7 @@ using Test, PeriodicOrbits
         @test shot isa PeriodicOrbit
         @test shot.T ≈ period atol=1e-5
 
-        characterized = calculate_floquet_multipliers(tds, shot)
+        characterized = floquet_multipliers(tds, shot)
         transverse = exp(-0.1 * period)
         @test characterized.floquet_multipliers[1] ≈ 1.0 atol=1e-5
         @test sort(characterized.floquet_multipliers[2:3]; by=imag) ≈ transverse .* [-im, im] atol=1e-5
@@ -72,7 +72,7 @@ using Test, PeriodicOrbits
         T = 8π
 
         ds = CoupledODEs(langford, u0, [λ]; diffeq=(abstol=1e-11, reltol=1e-11))
-        po = calculate_floquet_multipliers(TangentDynamicalSystem(ds), PeriodicOrbit(ds, u0, T))
+        po = floquet_multipliers(TangentDynamicalSystem(ds), PeriodicOrbit(ds, u0, T))
 
         # eq (30) from paper
         mu_p = 1/2 * (λ - 2 * z + sqrt(complex((λ - 2 * z)^2 - 8 * r * (r - 0.4 * r * z))))

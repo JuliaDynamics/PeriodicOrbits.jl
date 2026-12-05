@@ -1,9 +1,9 @@
-export calculate_floquet_multipliers
+export floquet_multipliers
 
 using LinearAlgebra: I, eigvals
 
 """
-    calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)
+    floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)
 
 Compute the Floquet multipliers by evolving a full tangent basis for one orbit
 period. Use a `TangentDynamicalSystem` for the system that generated `po`.
@@ -13,7 +13,7 @@ sorted by decreasing magnitude, and retains `po.stable`. The
 `floquet_exponents` property gives the principal exponents in the same order.
 If the orbit already has multipliers, return it directly.
 """
-function calculate_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)::PeriodicOrbit
+function floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbit)::PeriodicOrbit
     ismissing(po.floquet_multipliers) || return po
     multipliers = _floquet_multipliers(tds, po.points[1], po.T)
     return PeriodicOrbit(po.points, po.T, po.stable, multipliers)

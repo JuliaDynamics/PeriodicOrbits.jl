@@ -103,4 +103,4 @@ multiplier divided by the orbit period.
 ```
 
 To compute the multipliers independently of the stability classification, use
-[`calculate_floquet_multipliers`](@ref) with a `TangentDynamicalSystem(ds)`.
+[`floquet_multipliers`](@ref) with a `TangentDynamicalSystem(ds)`.
