@@ -119,23 +119,17 @@ function periodic_orbit(ds::DynamicalSystem, alg::PeriodicOrbitFinder, ig::Initi
 end
 
 """
-    periodic_orbits(ds::DynamicalSystem, alg::PeriodicOrbitFinder [, igs]::Vector{InitialGuess} = InitialGuess(ds)) → Vector{PeriodicOrbit}
+    periodic_orbits(ds::DynamicalSystem, alg::PeriodicOrbitFinder, igs=[InitialGuess(ds)])
 
 Try to find multiple periodic orbits of the dynamical system `ds` using the algorithm `alg`
-and optionally given a `Vector` of initial guesses which defaults to `[InitialGuess(ds)]`.
-given some initial guesses `igs`.
-Return the result as a `Vector` of [`PeriodicOrbit`](@ref).
+and a vector of initial guesses. By default, return one result per guess in input order,
+with `nothing` where [`periodic_orbit`](@ref) finds no orbit.
 
 This function exists because some algorithms optimize/specialize on detecting
 multiple periodic orbits.
 """
 function periodic_orbits(ds::DynamicalSystem, alg::PeriodicOrbitFinder, igs::Vector{<:InitialGuess} = [InitialGuess(ds)])
-    pos = [periodic_orbit(ds, alg, igs[1])]
-    for ig in view(igs, 2:length(igs))
-        res = periodic_orbit(ds, alg, ig)
-        push!(pos, res)
-    end
-    return pos
+    return map(ig -> periodic_orbit(ds, alg, ig), igs)
 end
 
 """
@@ -242,7 +236,7 @@ greater than `atol`. To see details about the distance function, see [`podistanc
 """
 function uniquepos(pos::Vector{<:PeriodicOrbit}; atol::Real=1e-6)
     length(pos) == 0 && return pos
-    unique_pos = typeof(pos[end])[]
+    unique_pos = similar(pos, 0)
     pos = copy(pos)
 
     while length(pos) > 0

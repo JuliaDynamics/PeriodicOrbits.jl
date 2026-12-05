@@ -21,6 +21,9 @@ Configure the linear Newton shooting method for autonomous ODEs. Call
 `periodic_orbit(ds, alg, guess; jac=nothing)` with an [`InitialGuess`](@ref)
 that includes a period. Supply `jac` to use an explicit Jacobian for the
 Newton search and Floquet calculation. The default uses automatic differentiation.
+Call `periodic_orbits(tds, ds, alg, guesses)` to reuse a `TangentDynamicalSystem`
+for `ds` across a vector of guesses. Results follow guess order, with `nothing`
+for each failed search.
 
 `bounds` can specify `"min"` and `"max"`
 entries as collections of `(index, value)` pairs for the state followed by the period.
@@ -57,6 +60,12 @@ function periodic_orbit(tds::TangentDynamicalSystem, ds::CoupledODEs, alg::Newto
     return postability(ds, calculate_floquet_multipliers(tds, po))
 end
 
+function periodic_orbits(
+        tds::TangentDynamicalSystem, ds::CoupledODEs, alg::NewtonLinear,
+        igs::Vector{<:InitialGuess},
+    )
+    return map(ig -> periodic_orbit(tds, ds, alg, ig), igs)
+end
 
 
 
