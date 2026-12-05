@@ -37,6 +37,7 @@ OptimizedShooting
 
 ```@docs
 postability
+floquet_multipliers
 minimal_period
 podistance
 poequal

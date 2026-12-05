@@ -87,8 +87,21 @@ equal = poequal(po, minT_po; dthres=1e-3, Tthres=1e-3)
 
 Most algorithms do not detect the stability of a PO automatically, so you can see it is reported as `missing` above.
 To determine whether found periodic orbit is stable or unstable, we can apply the [`postability`](@ref) function.
+For continuous-time orbits, this stability classification assumes an autonomous system, like the Lorenz system here. Periodically forced orbits can be misclassified.
 
 ```@example MAIN
 po = postability(ds, po)
 "Detected periodic orbit is $(po.stable ? "stable" : "unstable")."
 ```
+
+For this continuous-time orbit, `postability` also gives us the Floquet
+multipliers. Each principal Floquet exponent is the complex logarithm of its
+multiplier divided by the orbit period.
+
+```@example MAIN
+(multipliers = po.floquet_multipliers, exponents = po.floquet_exponents)
+```
+
+To compute the multipliers independently of the stability classification, use
+[`floquet_multipliers(ds, po)`](@ref floquet_multipliers) to obtain an orbit with the
+multipliers stored in its `floquet_multipliers` field.

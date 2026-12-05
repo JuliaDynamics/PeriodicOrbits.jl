@@ -41,16 +41,27 @@ A structure that contains information about a periodic orbit.
 * `stable::Union{Bool, Missing}` - local stability of the periodic orbit.
   If the stability is unknown (not computed automatically by an algorithm),
   this is set to `missing`.
+* `floquet_multipliers::Union{Vector{Float64}, Vector{ComplexF64}, Missing}` -
+  Floquet multipliers of the periodic orbit, or `missing` if unavailable.
+* `floquet_exponents` - computed property returning the principal complex Floquet
+  exponents in multiplier order, or `missing` if the multipliers are unavailable.
+  Each exponent is the principal complex logarithm of its multiplier divided by `T`.
 """
-struct PeriodicOrbit{D, B, R<:Real, S<:Union{Bool, Missing}}
+struct PeriodicOrbit{
+        D, B, R<:Real, S<:Union{Bool, Missing},
+        C<:Union{Vector{ComplexF64}, Vector{Float64}, Missing},
+    }
     points::StateSpaceSet{D, B}
     T::R
     stable::S
+    floquet_multipliers::C
 end
 
+PeriodicOrbit(points::StateSpaceSet, T::Real, stable::Union{Bool, Missing}) =
+    PeriodicOrbit(points, T, stable, missing)
+
 """
-    PeriodicOrbit(ds::DynamicalSystem, u0, T; Δt, stable)
-        T::AbstractFloat, Δt=T/$(default_Δt_partition), stable=missing) → po
+    PeriodicOrbit(ds::DynamicalSystem, u0, T; Δt, stable=missing, floquet_multipliers=missing) → po
 
 Construct a complete [`PeriodicOrbit`](@ref) with period `T` for `ds` by starting from `u0`.
 
@@ -60,20 +71,25 @@ a trajectory with step `Δt` which by default it is `T/$(default_Δt_partition)`
 For discrete time systems `Δt` is ignored and `T` must be an integer,
 and the orbit has exactly `T` points.
 
-If the stability of the PO is known, you can provide it as a keyword.
+Supply `stable` and `floquet_multipliers` to store values already computed. Omitted values
+default to `missing`. Accessing `po.floquet_exponents` derives the principal
+exponents from the current multipliers. For continuous-time orbits, [`postability`](@ref)
+also classifies stability.
 """
 function PeriodicOrbit(
         ds::ContinuousTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Real;
-        Δt=T/default_Δt_partition, stable::Union{Bool, Missing}=missing
+        Δt=T/default_Δt_partition, stable::Union{Bool, Missing}=missing,
+        floquet_multipliers::Union{Vector{ComplexF64}, Vector{Float64}, Missing}=missing,
     )
-    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt), T, stable)
+    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt), T, stable, floquet_multipliers)
 end
 
 function PeriodicOrbit(
         ds::DiscreteTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Integer;
-        Δt = nothing, stable::Union{Bool, Missing} = missing
+        Δt=nothing, stable::Union{Bool, Missing}=missing,
+        floquet_multipliers::Union{Vector{ComplexF64}, Vector{Float64}, Missing}=missing,
     )
-    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt=1), T, stable)
+    return PeriodicOrbit(complete_orbit(ds, u0, T; Δt=1), T, stable, floquet_multipliers)
 end
 
 """
