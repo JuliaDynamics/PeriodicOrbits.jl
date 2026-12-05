@@ -1,6 +1,6 @@
 export minimal_period
 
-using LinearAlgebra: norm, dot
+using LinearAlgebra: norm
 
 """
     minimal_period(ds::DynamicalSystem, po::PeriodicOrbit; kw...) → minT_po
@@ -81,14 +81,16 @@ end
 function _minimal_period(ds::ContinuousTimeDynamicalSystem, u0, T;atol=1e-4, maxiter=40)
     u0_ = copy(u0) # for IIP systems
     reinit!(ds, u0)
+    t0 = current_time(ds)
     step!(ds) # smallest possible integration step
     u1 = current_state(ds)
     a = u1 - u0_
-    b = dot(a, u0_)
+    plane = [a..., zero(eltype(a))]
+    # Match the map's arithmetic so it recognizes u0_ as exactly on the plane.
+    plane[end] = PlaneCrossing(plane, true)(u0_)
     # A small crossing-time error can exceed the state-space tolerance on fast returns.
     rootkw = (xrtol=1e-12, atol=1e-14)
-    pmap = PoincareMap(ds, [a..., b]; u0=u0_, rootkw)
-    t0 = current_crossing_time(pmap)
+    pmap = PoincareMap(ds, plane; u0=u0_, rootkw)
     for _ in 1:maxiter
         step!(pmap)
         if norm(u0_ - current_state(pmap)) <= atol
