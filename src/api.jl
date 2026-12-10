@@ -79,7 +79,7 @@ also classifies stability.
 function PeriodicOrbit(
         ds::ContinuousTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Real;
         Δt=T/default_Δt_partition, stable::Union{Bool, Missing}=missing,
-        floquet_multipliers::Union{Vector{ComplexF64}, Vector{Float64}, Missing}=missing,
+        floquet_multipliers = missing,
     )
     return PeriodicOrbit(complete_orbit(ds, u0, T; Δt), T, stable, floquet_multipliers)
 end
