@@ -41,7 +41,7 @@ function _floquet_multipliers(tds::TangentDynamicalSystem, u0, period)
         throw(DimensionMismatch("Floquet multipliers require a full tangent basis"))
     reinit!(tds, u0)
     step!(tds, period, true)
-    monodromy = Matrix{Float64}(current_deviations(tds))
+    monodromy = Matrix(current_deviations(tds))
     multipliers = eigvals(monodromy)
     return sort!(multipliers; by=abs, rev=true)
 end
