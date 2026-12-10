@@ -49,7 +49,7 @@ A structure that contains information about a periodic orbit.
 """
 struct PeriodicOrbit{
         D, B, R<:Real, S<:Union{Bool, Missing},
-        C<:Union{Vector{ComplexF64}, Vector{Float64}, Missing},
+        C<:Union{Vector{<:Complex}, Vector{<:Real}, Missing},
     }
     points::StateSpaceSet{D, B}
     T::R
