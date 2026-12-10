@@ -1,3 +1,7 @@
+# Unreleased
+
+- Added `floquet_multipliers` for continuous-time periodic orbits. The returned orbit stores the multipliers and exposes the corresponding principal Floquet exponents. `postability` also returns the multipliers when assessing continuous-time stability.
+
 # v3.8.0
 
 Even more amazing level of integration with ModelingToolkit.jl!
