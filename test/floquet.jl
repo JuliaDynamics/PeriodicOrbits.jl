@@ -1,4 +1,5 @@
 using Test, PeriodicOrbits
+using OrdinaryDiffEq: DiscreteCallback, terminate!
 
 @testset "Floquet multipliers and exponents" begin
     function cycle_with_transverse_rotation(u, p, t)
@@ -34,6 +35,15 @@ using Test, PeriodicOrbits
         first_orbit = floquet_multipliers(tds, raw)
         second_orbit = floquet_multipliers(tds, raw)
         @test second_orbit.floquet_multipliers ≈ first_orbit.floquet_multipliers
+    end
+
+    @testset "Incomplete integration" begin
+        callback = DiscreteCallback(
+            (u, t, integrator) -> t >= 0.1, terminate!; save_positions=(false, false),
+        )
+        short_ds = CoupledODEs(cycle_with_transverse_rotation, u0; diffeq=(; callback))
+        @test_throws ErrorException floquet_multipliers(short_ds, raw)
+        @test_throws ErrorException postability(short_ds, raw)
     end
 
     @testset "Custom Jacobian" begin

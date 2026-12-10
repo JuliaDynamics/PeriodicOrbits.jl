@@ -24,7 +24,9 @@ period3window = StateSpaceSet([SVector{1}(x) for x in [0.15933615523767342, 0.51
 end
 
 @testset "constructors of PeriodicOrbit" begin
-    # TODO
+    multipliers = Float32[0.5]
+    po = PeriodicOrbit(logistic_, SVector(0.75), 1; floquet_multipliers=multipliers)
+    @test po.floquet_multipliers === multipliers
 end
 
 @testset "complete orbit" begin
