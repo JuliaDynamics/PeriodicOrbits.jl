@@ -41,7 +41,7 @@ A structure that contains information about a periodic orbit.
 * `stable::Union{Bool, Missing}` - local stability of the periodic orbit.
   If the stability is unknown (not computed automatically by an algorithm),
   this is set to `missing`.
-* `floquet_multipliers::Union{Vector{Float64}, Vector{ComplexF64}, Missing}` -
+* `floquet_multipliers::Union{Vector{<:Real}, Vector{<:Complex}, Missing}` -
   Floquet multipliers of the periodic orbit, or `missing` if unavailable.
 * `floquet_exponents` - computed property returning the principal complex Floquet
   exponents in multiplier order, or `missing` if the multipliers are unavailable.
@@ -87,7 +87,7 @@ end
 function PeriodicOrbit(
         ds::DiscreteTimeDynamicalSystem, u0::AbstractArray{<:Real}, T::Integer;
         Δt=nothing, stable::Union{Bool, Missing}=missing,
-        floquet_multipliers::Union{Vector{ComplexF64}, Vector{Float64}, Missing}=missing,
+        floquet_multipliers = missing,
     )
     return PeriodicOrbit(complete_orbit(ds, u0, T; Δt=1), T, stable, floquet_multipliers)
 end

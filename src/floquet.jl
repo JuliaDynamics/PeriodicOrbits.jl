@@ -9,7 +9,8 @@ using LinearAlgebra: eigvals
 
 Compute the Floquet multipliers by evolving a full tangent basis for one orbit
 period. Pass the system that generated `po`, or supply a `TangentDynamicalSystem`
-if you already have one configured.
+if you already have one configured. For time-dependent systems, the system's
+initial time must match the phase at the first point of `po`.
 
 The returned orbit stores the computed multipliers in its field `floquet_multipliers`,
 sorted by decreasing magnitude, and retains `po.stable`. The
@@ -36,11 +37,14 @@ function _with_floquet_multipliers(tds::TangentDynamicalSystem, po::PeriodicOrbi
 end
 
 function _floquet_multipliers(tds::TangentDynamicalSystem, u0, period)
+    isfinite(period) && period > 0 ||
+        throw(ArgumentError("The orbit period must be positive and finite"))
     n = length(u0)
     size(current_deviations(tds)) == (n, n) ||
         throw(DimensionMismatch("Floquet multipliers require a full tangent basis"))
     reinit!(tds, u0)
     step!(tds, period, true)
+    successful_step(tds) || error("Tangent integration failed before completing the orbit period")
     monodromy = Matrix(current_deviations(tds))
     multipliers = eigvals(monodromy)
     return sort!(multipliers; by=abs, rev=true)
