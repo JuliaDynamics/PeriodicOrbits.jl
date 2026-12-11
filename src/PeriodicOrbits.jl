@@ -14,6 +14,7 @@ const default_Δt_partition = 100
 
 # exports:
 include("api.jl")
+include("floquet.jl")
 include("stability.jl")
 include("minimal_period.jl")
 include("pretty_printing.jl")
@@ -21,5 +22,6 @@ include("algorithms/discrete_time/lambdamatrix.jl")
 include("algorithms/discrete_time/schmelcher_diakonos.jl")
 include("algorithms/continuous_time/optimized_shooting.jl")
 include("algorithms/discrete_time/davidchack_lai.jl")
+
 
 end

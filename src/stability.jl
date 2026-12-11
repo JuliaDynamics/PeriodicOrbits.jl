@@ -14,18 +14,32 @@ of `po.T`-th iterate of the dynamical system `ds` at the point `po.points[1]`. I
 maximum absolute value of the eigenvalues is less than `1`, the periodic orbit is marked
 as stable.
 
-For continuous-time systems, the stability is determined by the Floquet multipliers of the
-monodromy matrix. If the maximum absolute value of the Floquet multipliers is less than
-`1` (while neglecting the multiplier which is always 1), the periodic orbit is marked
-as stable.
+For continuous-time systems, the stability classification applies to periodic
+orbits of autonomous systems. The orbit is marked stable when the two largest
+Floquet multiplier magnitudes sum to less than `2`, accounting for the unit
+multiplier along the orbit. This rule can misclassify periodically forced orbits.
+If `po` already has Floquet multipliers, they are reused. Otherwise,
+the returned orbit contains the multipliers computed during the stability check.
+Passing a Jacobian explicitly recomputes the multipliers with that Jacobian.
 
 The default value of jacobian rule `jac` is obtained via automatic differentiation.
 """
-function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=jacobian(ds))
+function postability(ds::CoreDynamicalSystem, po::PeriodicOrbit, jac=nothing)
     u0 = po.points[1]
     T = po.T
+    jac = isnothing(jac) ? DynamicalSystemsBase.jacobian(ds) : jac
     stability = _isstable(ds, u0, T, jac)
-    return PeriodicOrbit(po.points, po.T, stability)
+    return PeriodicOrbit(po.points, T, stability, po.floquet_multipliers)
+end
+
+function postability(ds::CoupledODEs, po::PeriodicOrbit, jac=nothing)
+    multipliers = po.floquet_multipliers
+    if ismissing(multipliers) || !isnothing(jac)
+        u0 = po.points[1]
+        tds = TangentDynamicalSystem(ds; u0, J=jac)
+        multipliers = _floquet_multipliers(tds, u0, po.T)
+    end
+    return PeriodicOrbit(po.points, po.T, _isstable(multipliers), multipliers)
 end
 
 # discrete OOP
@@ -61,12 +75,8 @@ function _isstable(ds::DeterministicIteratedMap{true}, u0::AbstractArray{<:Real}
     return maximum(abs.(eigs)) < 1
 end
 
-function _isstable(ds::CoupledODEs, u0::AbstractArray{<:Real}, T::AbstractFloat, jac)
-    tands = TangentDynamicalSystem(ds, u0=u0; J=jac)
-    step!(tands, T, true)
-    monodromy = current_deviations(tands)
-    floq_muls = abs.(eigvals(Array(monodromy)))
-    sort!(floq_muls)
-    x = floq_muls[end-1] + floq_muls[end] - 1
-    return x < 1
+function _isstable(multipliers::AbstractVector)
+    magnitudes = sort!(abs.(multipliers))
+    length(magnitudes) == 1 && return only(magnitudes) < 1
+    return magnitudes[end-1] + magnitudes[end] - 1 < 1
 end
