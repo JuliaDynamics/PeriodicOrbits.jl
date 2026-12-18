@@ -16,7 +16,7 @@ const NEWTON_LINEAR_DEFAULTS = (
 )
 
 """
-    NewtonLinear(; iterations=50, print_report=false, bounds=nothing, solve_kwargs=(;))
+    NewtonLinear(; iterations=50, print_report=false, solve_kwargs=(;))
 
 Configure the linear Newton shooting method for autonomous ODEs. Call
 `periodic_orbit(ds, alg, guess; jac=nothing)` with an [`InitialGuess`](@ref)
@@ -26,8 +26,6 @@ Call `periodic_orbits(tds, ds, alg, guesses)` to reuse a `TangentDynamicalSystem
 for `ds` across a vector of guesses. Results follow guess order, with `nothing`
 for each failed search.
 
-`bounds` can specify `"min"` and `"max"`
-entries as collections of `(index, value)` pairs for the state followed by the period.
 In `solve_kwargs`, supply any subset of `min_norm` (step norm tolerance),
 `residual_tol` (orbit closure tolerance, default `1e-6`),
 `error_flex` (allowed residual growth factor), `damping` (line search toggle),
@@ -44,7 +42,6 @@ exceeds `residual_tol` or the period falls outside the required interval.
 @kwdef struct NewtonLinear{T} <: PeriodicOrbitFinder
     iterations::Int=50
     print_report::Bool=false
-    bounds::Union{Nothing, Dict}=nothing
     solve_kwargs::T = NEWTON_LINEAR_DEFAULTS
 end
 
@@ -82,13 +79,6 @@ begin
     end
 end
 
-
-function construct_bounds(arr, tup)
-    for (ix, val) in tup
-        arr[ix] = val
-    end
-    return arr
-end
 
 """
     Hidden function that allocates variables that are re-used in each loop of the algorithm.
@@ -320,8 +310,6 @@ function _iterate_problem_linear(;
         damping_c::Real,
         damping_ρ::Real,
         damping_max_steps::Integer,
-        min_b::Union{Nothing, AbstractVector{<:Real}},
-        max_b::Union{Nothing, AbstractVector{<:Real}},
         min_period::Real,
         max_period::Real
     ) where {T<:AbstractFloat}
@@ -364,15 +352,6 @@ function _iterate_problem_linear(;
 
     ic_n = x_i + Δx .* η
 
-    # Bounds on the point
-    if !isnothing(min_b)
-        ic_n = max.(ic_n, min_b)
-    end
-    if !isnothing(max_b)
-        ic_n = min.(ic_n, max_b)
-    end
-
-    # Bound on the minimum period
     ic_n[end] = max(min_period, ic_n[end])
 
     Δ = norm(ic_n - x_i)
@@ -414,25 +393,6 @@ function _newton_linear(;
     size(current_deviations(tds)) == (ndim, ndim) ||
         throw(DimensionMismatch("NewtonLinear requires a full tangent basis"))
 
-    # Upper and lower bounds for each variable
-    min_arr, max_arr = nothing, nothing
-    if !isnothing(alg.bounds)
-        if "min" in keys(alg.bounds)
-            min_b = alg.bounds["min"]
-            min_arr = ones(length(ic)) * -Inf
-            min_arr = construct_bounds(min_arr, min_b)
-
-        end
-        if "max" in keys(alg.bounds)
-            max_b = alg.bounds["max"]
-            max_arr = ones(length(ic)) * Inf64
-            max_arr = construct_bounds(max_arr, max_b)
-        end
-    else
-        max_arr = nothing
-        min_arr = nothing
-    end
-
     xs = Array{Float64}(undef, alg.iterations+1, length(ic))
 
     xs[1, :] = ic
@@ -461,8 +421,6 @@ function _newton_linear(;
             damping_c=options.damping_c,
             damping_ρ=options.damping_ρ,
             damping_max_steps=options.damping_max_steps,
-            min_b=min_arr,
-            max_b=max_arr,
             min_period=min_period,
             max_period=options.max_period
         )
