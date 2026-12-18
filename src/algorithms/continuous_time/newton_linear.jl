@@ -11,6 +11,7 @@ const NEWTON_LINEAR_DEFAULTS = (
     damping_c=1.0,
     damping_ρ=0.9,
     damping_max_steps=100,
+    min_period=1e-10,
     max_period=Inf64,
 )
 
@@ -30,13 +31,15 @@ entries as collections of `(index, value)` pairs for the state followed by the p
 In `solve_kwargs`, supply any subset of `min_norm` (step norm tolerance),
 `residual_tol` (orbit closure tolerance, default `1e-6`),
 `error_flex` (allowed residual growth factor), `damping` (line search toggle),
-`damping_α`, `damping_c`, `damping_ρ`, `damping_max_steps`, and `max_period`
-(exclusive upper bound).
+`damping_α`, `damping_c`, `damping_ρ`, `damping_max_steps`, `min_period`, and
+`max_period`. The initial and returned periods must lie strictly between these
+bounds. `min_period` must be nonnegative and defaults to `1e-10`. `max_period`
+defaults to `Inf`.
 
 The returned orbit stores the Floquet multipliers in `po.floquet_multipliers`
 and the stability classification in `po.stable`. Access `po.floquet_exponents`
-for the principal exponents. If the solver fails to close the orbit within
-`residual_tol`, it returns `nothing`.
+for the principal exponents. The solver returns `nothing` if the closure error
+exceeds `residual_tol` or the period falls outside the required interval.
 """
 @kwdef struct NewtonLinear{T} <: PeriodicOrbitFinder
     iterations::Int=50
@@ -57,7 +60,7 @@ function periodic_orbit(tds::TangentDynamicalSystem, ds::CoupledODEs, alg::Newto
     x = _newton_linear(; tds, ds, ic=ic_T, alg)
     isnothing(x) && return nothing
     po = PeriodicOrbit(ds, x[1:end-1], x[end])
-    return postability(ds, calculate_floquet_multipliers(tds, po))
+    return postability(ds, floquet_multipliers(tds, po))
 end
 
 function periodic_orbits(
@@ -109,7 +112,9 @@ end
 
 function _shooting_error!(ds, endpoint, state_and_period)
     u0 = state_and_period[1:end-1]
-    integrate_traj!(ds, u0, endpoint, state_and_period[end])
+    reinit!(ds, u0)
+    step!(ds, state_and_period[end], true)
+    endpoint .= current_state(ds)
     return norm(endpoint - u0)
 end
 
@@ -145,8 +150,10 @@ function construct_matrix!(;
         f_s_x::Array{T},
         f::Function
     ) where {T<:AbstractFloat}
-    m = Matrix{T}(I, ndim, ndim)
-    integrate_tgls!(tds, x_i, s_x, t, m)
+    reinit!(tds, x_i; Q0=Matrix{T}(I, ndim, ndim))
+    step!(tds, t, true)
+    s_x .= current_state(tds)
+    lhs_mat[1:ndim, 1:ndim] .= current_deviations(tds) - I
 
     p = current_parameters(tds)
     if isinplace(tds)
@@ -157,7 +164,6 @@ function construct_matrix!(;
         f_x .= f(SVector{ndim}(x_i), p, initial_time(tds))
     end
 
-    lhs_mat[1:ndim, 1:ndim] .= m - I
     lhs_mat[1:ndim, end] .= f_s_x
     lhs_mat[end, 1:ndim] .= f_x
 
@@ -235,7 +241,8 @@ end
     - `c::AbstractFloat`: Coefficient of magnitude of initial error.
     - `α::AbstractFloat`: Coefficient of the step size.
     - `ρ::AbstractFloat`: Reduction in magnitude of `α` in each iteration.
-    - `max_period::AbstractFloat`: Bound on period of UPO.
+    - `min_period::Real`: Lower period bound used for trial integrations.
+    - `max_period::Real`: Exclusive upper period bound.
     - `obj_func::Function`: Objective function to provide a metric for the error. Defualts to the Euclidian norm.
     - `obj_func_grad::Function`: Derivative of `obj_func`.
 
@@ -255,12 +262,15 @@ function line_search(;
         c::Real,
         α::Real,
         ρ::Real,
+        min_period::Real,
         max_period::Real,
         obj_func::Function,
         obj_func_grad::Function
     ) where {T<:AbstractFloat}
 
-    integrate_traj!(ds, x_i, s_x, t)
+    reinit!(ds, x_i)
+    step!(ds, t, true)
+    s_x .= current_state(ds)
 
     del_x[1:ndim] .= s_x - x_i
     del_x[end] = Δx[end]
@@ -273,9 +283,13 @@ function line_search(;
 
     while check & (k < max_steps) & ((t + _α .* Δx[end]) < max_period)
 
-        integrate_traj!(ds, x_i .+ _α .* Δx[1:end-1], s_x, max(t + _α .* Δx[end], 1e-5))
+        trial_state = x_i .+ _α .* Δx[1:end-1]
+        trial_period = max(t + _α * Δx[end], min_period)
+        reinit!(ds, trial_state)
+        step!(ds, trial_period, true)
+        s_x .= current_state(ds)
 
-        del_x[1:end-1] .= s_x .- (x_i .+ _α .* Δx[1:end-1])
+        del_x[1:end-1] .= s_x .- trial_state
         del_x[end] = _α .* Δx[end]
 
         if (f_x_0 - obj_func(del_x)) >= _α * r
@@ -308,6 +322,7 @@ function _iterate_problem_linear(;
         damping_max_steps::Integer,
         min_b::Union{Nothing, AbstractVector{<:Real}},
         max_b::Union{Nothing, AbstractVector{<:Real}},
+        min_period::Real,
         max_period::Real
     ) where {T<:AbstractFloat}
 
@@ -328,7 +343,7 @@ function _iterate_problem_linear(;
     k = 0
 
     if damping & (norm(Δx) < norm(x_i[1:ndim]) * 1e2)
-        η, k = line_search(
+        η, k = line_search(;
             ds=ds,
             x_i=x_i[1:ndim],
             s_x=s_x,
@@ -340,6 +355,7 @@ function _iterate_problem_linear(;
             c=damping_c,
             α=damping_α,
             ρ=damping_ρ,
+            min_period=min_period,
             max_period=max_period,
             obj_func=objective_function,
             obj_func_grad=grad_obj_function
@@ -357,7 +373,7 @@ function _iterate_problem_linear(;
     end
 
     # Bound on the minimum period
-    ic_n[end] = max(1e-10, ic_n[end])
+    ic_n[end] = max(min_period, ic_n[end])
 
     Δ = norm(ic_n - x_i)
 
@@ -390,10 +406,14 @@ function _newton_linear(;
     if options isa NamedTuple
         options = merge(NEWTON_LINEAR_DEFAULTS, options)
     end
-    0 < ic[end] < options.max_period || return nothing
+    min_period = options.min_period
+    0 <= min_period < ic[end] < options.max_period || return nothing
     residual_tol = hasproperty(options, :residual_tol) ? options.residual_tol : NEWTON_LINEAR_DEFAULTS.residual_tol
 
     ndim = dimension(ds)
+    size(current_deviations(tds)) == (ndim, ndim) ||
+        throw(DimensionMismatch("NewtonLinear requires a full tangent basis"))
+
     # Upper and lower bounds for each variable
     min_arr, max_arr = nothing, nothing
     if !isnothing(alg.bounds)
@@ -425,7 +445,7 @@ function _newton_linear(;
     prev_error = _shooting_error!(ds, s_x, ic)
 
     while i <= alg.iterations
-        del_x, dx, k = _iterate_problem_linear(
+        del_x, dx, k = _iterate_problem_linear(;
             tds=tds,
             ds=ds,
             x_i=copy(xs[i, :]),
@@ -443,6 +463,7 @@ function _newton_linear(;
             damping_max_steps=options.damping_max_steps,
             min_b=min_arr,
             max_b=max_arr,
+            min_period=min_period,
             max_period=options.max_period
         )
         del_x[end] < options.max_period || break
@@ -463,5 +484,6 @@ function _newton_linear(;
         end
     end
 
+    xs[i, end] > min_period || return nothing
     return prev_error <= residual_tol ? xs[i, :] : nothing
 end
