@@ -14,7 +14,6 @@ const default_Δt_partition = 100
 
 # exports:
 include("api.jl")
-include("integration.jl")
 include("floquet.jl")
 include("stability.jl")
 include("minimal_period.jl")
