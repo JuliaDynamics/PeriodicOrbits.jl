@@ -109,6 +109,16 @@ end
         @test isnothing(periodic_orbit(ds, limited, InitialGuess(guess.u0, 1.55)))
     end
 
+    @testset "Newton rejects convergence to a Lorenz equilibrium" begin
+        guess = InitialGuess(SVector(1.83386, 2.69745, 15.357), 1.8)
+        @test isnothing(periodic_orbit(ds, NewtonLinear(), guess))
+
+        equilibrium = SVector(sqrt(72.0), sqrt(72.0), 27.0)
+        near_equilibrium = equilibrium + 4.3e-7 * SVector(0.5, -0.6, 0.7)
+        near_return = InitialGuess(near_equilibrium, 4.07303)
+        @test isnothing(periodic_orbit(ds, NewtonLinear(iterations=0), near_return))
+    end
+
     @testset "Batch with a supplied tangent system" begin
         guess = InitialGuess(SVector(1.83386, 2.69745, 15.357), 1.56)
         rejected = InitialGuess(x0, -1.0)
