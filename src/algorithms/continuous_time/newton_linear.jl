@@ -1,6 +1,7 @@
 export NewtonLinear
 
 using LinearAlgebra: I, dot, norm, svd
+using Printf: @printf
 
 const NEWTON_LINEAR_DEFAULTS = (
     min_norm=1e-10,
@@ -37,7 +38,10 @@ defaults to `Inf`.
 The returned orbit stores the Floquet multipliers in `po.floquet_multipliers`
 and the stability classification in `po.stable`. Access `po.floquet_exponents`
 for the principal exponents. The solver returns `nothing` if the closure error
-exceeds `residual_tol` or the period falls outside the required interval.
+exceeds `residual_tol` or the period falls outside the required interval. The
+maximum distance of a sampled point from the starting point must exceed both
+`residual_tol` and ten times the closure error. This helps reject trajectories
+whose apparent return is comparable to their motion near an equilibrium.
 """
 @kwdef struct NewtonLinear{T} <: PeriodicOrbitFinder
     iterations::Int=50
@@ -54,9 +58,8 @@ function periodic_orbit(tds::TangentDynamicalSystem, ds::CoupledODEs, alg::Newto
     ndim = length(ig.u0)
     ic_T = SVector{ndim+1}([ig.u0; ig.T])
 
-    x = _newton_linear(; tds, ds, ic=ic_T, alg)
-    isnothing(x) && return nothing
-    po = PeriodicOrbit(ds, x[1:end-1], x[end])
+    po = _newton_linear(; tds, ds, ic=ic_T, alg)
+    isnothing(po) && return nothing
     return postability(ds, floquet_multipliers(tds, po))
 end
 
@@ -370,8 +373,8 @@ end
     - `alg::NewtonLinear`: Solver configuration.
 
     # Returns
-    The converged state followed by its period, or `nothing` if no accepted iterate
-    closes within the residual tolerance.
+    The sampled periodic orbit, or `nothing` if the search fails to find a
+    nonstationary trajectory that closes within the residual tolerance.
 
 """
 function _newton_linear(;
@@ -436,12 +439,21 @@ function _newton_linear(;
     end
 
     if alg.print_report
-        println("Iteration\tPeriod\tStep Size\tError\tLine Search Steps")
-        for row in eachrow(view(report, 1:(i - 1), :))
-            println(join(row, '\t'))
+        @printf("%5s %12s %12s %12s %14s\n", "Iter", "Period", "Step size", "Closure", "Search steps")
+        for (iteration, period, step_size, closure_error, search_steps) in eachrow(view(report, 1:(i - 1), :))
+            @printf("%5d %12.6g %12.3e %12.3e %14d\n", iteration, period, step_size, closure_error, search_steps)
         end
     end
 
-    xs[i, end] > min_period || return nothing
-    return prev_error <= residual_tol ? xs[i, :] : nothing
+    xs[i, end] > min_period && prev_error <= residual_tol || return nothing
+
+    po = PeriodicOrbit(ds, xs[i, 1:end-1], xs[i, end])
+    initial_point = first(po.points)
+    excursion = maximum(u -> norm(u - initial_point), po.points)
+    required_excursion = max(residual_tol, 10 * prev_error)
+    if !(excursion > required_excursion)
+        alg.print_report && @printf("No orbit returned. The sampled excursion %.3e must exceed %.3e.\n", excursion, required_excursion)
+        return nothing
+    end
+    return po
 end
