@@ -198,7 +198,7 @@ m = 6
 alg = DavidchackLai(n=n, m=m, abstol=1e-7, disttol=1e-10)
 output = periodic_orbits(ds, alg, seeds)
 output = uniquepos(output)
-output = [minimal_period(ds, po, maxiter) for po in output]
+output = [minimal_period(ds, po) for po in output]
 
 markers = [:circle, :rect, :diamond, :utriangle, :dtriangle, :ltriangle, :rtriangle, :pentagon, :hexagon, :cross, :xcross, :star4]
 fig = Figure(fontsize=18)
@@ -221,15 +221,32 @@ fails to detect orbits of higher periods correctly.
 ## Newton method example
 
 ### Linear Newton Method
-The Linear method ...
+
+Let $S^T(u_0)$ be the endpoint of the trajectory starting at $u_0$ after time $T$.
+The linear Newton method uses Newton–Raphson corrections $(\Delta u, \Delta T)$
+to update the initial state and period. These corrections aim to reduce the norm
+of the closure residual
+
+```math
+r(u_0, T) = S^T(u_0) - u_0.
+```
 
 #### Lorenz 63 system example
 
-This example shows 
+This example pairs 50 randomly chosen initial states with period guesses ranging
+from 1 to 6. It discards failed searches and candidates whose reported period is
+at most 1, estimates the minimal period of each remaining orbit, and removes
+duplicate orbits. The plot shows up to 12 orbits with distinct periods after
+rounding to three decimal places.
+
+Periodic orbits are dense in the Lorenz attractor at the classical parameter
+values, so every point on the attractor is arbitrarily close to a point on a
+periodic orbit. Finding a period guess that leads to convergence can still take
+trial and error. The time a trajectory takes to loop around either lobe gives a
+starting estimate. 
 
 ```@example MAIN
 using PeriodicOrbits
-using DynamicalSystems
 using CairoMakie
 
 @inbounds function lorenz63(u, p, t)
@@ -293,4 +310,4 @@ end
 
 selected_orbits = collect(Iterators.take(unique(po -> round(po.T; digits=3), output), 12))
 plot_upos(ds, selected_orbits)
-``` 
+```
