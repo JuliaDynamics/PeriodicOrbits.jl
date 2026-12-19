@@ -28,9 +28,11 @@ DavidchackLai
 ## Algorithms for Continuous-Time Systems
 
 - [`OptimizedShooting`](@ref)
+- [`NewtonLinear`](@ref)
 
 ```@docs
 OptimizedShooting
+NewtonLinear
 ```
 
 ## Utility functions

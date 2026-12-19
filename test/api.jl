@@ -37,6 +37,32 @@ end
     @test typeof(completed_orbit) <: StateSpaceSet
 end
 
+struct PresetOrbitFinder{R} <: PeriodicOrbitFinder
+    results::R
+end
+
+function PeriodicOrbits.periodic_orbit(ds::DeterministicIteratedMap, alg::PresetOrbitFinder, ig::InitialGuess)
+    return alg.results[Int(ig.u0[1])]
+end
+
+@testset "Multiple orbit guesses" begin
+    real_orbit = PeriodicOrbit(StateSpaceSet([SVector(0.2)]), 1, false, [2.0])
+    complex_orbit = PeriodicOrbit(StateSpaceSet([SVector(0.8)]), 1, false, ComplexF64[2im])
+    alg = PresetOrbitFinder((real_orbit, complex_orbit, nothing))
+    guesses = [InitialGuess(SVector(i), 1) for i in 1:3]
+
+    pos = periodic_orbits(logistic_, alg, guesses[1:2])
+    @test pos[1] === real_orbit
+    @test pos[2] === complex_orbit
+    @test uniquepos(pos) == [complex_orbit, real_orbit]
+
+    for indices in ([1, 3, 2], [3, 2, 1])
+        results = periodic_orbits(logistic_, alg, guesses[indices])
+        @test Tuple(results) === map(i -> alg.results[i], Tuple(indices))
+    end
+    @test isempty(periodic_orbits(logistic_, alg, guesses[Int[]]))
+end
+
 @testset "unique POs" begin
     r = 1+sqrt(8)
     set_parameters!(logistic_, [r])
